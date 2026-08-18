@@ -328,6 +328,9 @@ int main(void) {
   // enable USB (right before interrupts or enum can fail!)
   usb_init();
 
+  // SPI4 is the optional host transport used by SPI-capable H7 boards.
+  // Red Panda has has_spi=false, so its SPI4 pin mux and DMA protocol state
+  // machine are not initialized.
   if (current_board->has_spi) {
     gpio_spi_init();
     spi_init();
@@ -375,11 +378,16 @@ int main(void) {
         }
       #endif
     } else {
+      // Only Cuatro automatically enters deep STOP. Red Panda remains in the
+      // reversible power-save state and performs a shallow WFI below.
       if ((hw_type == HW_TYPE_CUATRO) && !current_board->read_som_gpio()) {
         assert_fatal(current_safety_mode == SAFETY_SILENT, "Error: Entering low power mode while not in SAFETY_SILENT. Hanging\n");
         enter_stop_mode(); // deep sleep, wakes on CAN or SBU activity
         assert_fatal(false, "Error: enter_stop_mode returned after system reset. Hanging\n");
       }
+      // SLEEPDEEP is clear here, so Red Panda only pauses the CPU until an
+      // enabled interrupt (for example the 8 Hz tick, USB, or main CAN) wakes
+      // it. Peripherals and RAM remain available, and execution resumes below.
       // cppcheck-suppress misra-c2012-17.3 ; CMSIS __WFI macro expands to inline asm
       __WFI();
       SCB->SCR &= ~SCB_SCR_SLEEPDEEP_Msk;

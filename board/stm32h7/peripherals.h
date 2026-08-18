@@ -10,6 +10,9 @@ static void gpio_usb_init(void) {
 }
 
 void gpio_spi_init(void) {
+  // Shared H7 SPI host-communication interface, with the Panda acting as the
+  // SPI4 peripheral: PE11=NSS, PE12=SCK, PE13=MISO, PE14=MOSI. Boards opt in
+  // through current_board->has_spi; Red Panda sets that flag to false.
   set_gpio_alternate(GPIOE, 11, GPIO_AF5_SPI4);
   set_gpio_alternate(GPIOE, 12, GPIO_AF5_SPI4);
   set_gpio_alternate(GPIOE, 13, GPIO_AF5_SPI4);
@@ -68,7 +71,8 @@ void common_init_gpio(void) {
 void flasher_peripherals_init(void) {
   RCC->AHB1ENR |= RCC_AHB1ENR_USB1OTGHSEN;
 
-  // SPI + DMA
+  // SPI + DMA clock gates only. Pin mux and protocol initialization remain
+  // conditional on current_board->has_spi in soft_flasher_start().
   RCC->APB2ENR |= RCC_APB2ENR_SPI4EN;
   RCC->AHB1ENR |= RCC_AHB1ENR_DMA2EN;
 
@@ -99,6 +103,7 @@ void peripherals_init(void) {
   RCC->APB4ENR |= RCC_APB4ENR_DTSEN; // Digital Temperature Sensor
 
   // Connectivity
+  // Clock gate only; main.c configures SPI4 pins/DMA only when has_spi=true.
   RCC->APB2ENR |= RCC_APB2ENR_SPI4EN;  // SPI
   RCC->APB1LENR |= RCC_APB1LENR_I2C5EN;  // codec I2C
   RCC->AHB1ENR |= RCC_AHB1ENR_USB1OTGHSEN; // USB

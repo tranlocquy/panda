@@ -19,11 +19,15 @@ void enable_can_transceivers(bool enabled) {
 }
 
 void set_power_save_state(bool enable) {
+  // This is the normal, reversible power-save state. It reduces active CAN
+  // hardware here, while main.c uses ordinary (non-SLEEPDEEP) WFI between
+  // interrupts. It is distinct from the destructive-to-runtime STOP path below.
   if (enable != power_save_enabled) {
     if (enable) {
       print("enable power savings\n");
 
-      // Disable CAN interrupts
+      // Disable secondary CAN interrupts. Keep the orientation-dependent main
+      // bus available so CAN traffic can still provide ignition information.
       if (harness.status == HARNESS_STATUS_FLIPPED) {
         llcan_irq_disable(cans[0]);
       } else {
@@ -53,6 +57,8 @@ void set_power_save_state(bool enable) {
 }
 
 static void enter_stop_mode(void) {
+  // Deep STOP is a one-way transition for the running firmware: wakeup is
+  // intentionally followed by NVIC_SystemReset(), never by resuming this state.
   // set all GPIO to analog mode to reduce power, analog mode also disables pull resistors
   register_set(&(GPIOA->MODER), 0xFFFFFFFFU, 0xFFFFFFFFU);
   register_set(&(GPIOB->MODER), 0xFFFFFFFFU, 0xFFFFFFFFU);
@@ -102,7 +108,8 @@ static void enter_stop_mode(void) {
   register_set_bits(&(EXTI->RTSR1), (1U << 1) | (1U << 4));
   register_set_bits(&(EXTI->FTSR1), (1U << 1) | (1U << 4));
 
-  // EXTI for CAN wakeup
+  // EXTI for CAN wakeup. PD12 is the Cuatro FDCAN3 RX pin; automatic production
+  // entry into this deep mode is currently Cuatro-only (see main.c).
   // EXTI8:  FDCAN1 RX (PB8)
   // EXTI5:  FDCAN2 RX (PB5)
   // EXTI12: FDCAN3 RX (PD12)

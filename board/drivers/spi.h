@@ -2,6 +2,10 @@
 
 #include "board/drivers/drivers.h"
 
+// Firmware side of the optional Panda host transport. Panda is the SPI
+// peripheral and an external host is the controller. Endpoints mirror USB
+// control/CAN operations; stm32h7/llspi.h owns the SPI4 and DMA mechanics.
+
 // H7 DMA2 located in D2 domain, so we need to use SRAM1/SRAM2
 #ifdef STM32H7
 __attribute__((section(".sram12"))) uint8_t spi_buf_rx[SPI_BUF_SIZE];
@@ -17,6 +21,8 @@ uint8_t spi_buf_tx[SPI_BUF_SIZE];
 #define SPI_DACK 0x85U
 #define SPI_NACK 0x1FU
 
+// Transaction phases: 7-byte header, header ACK, payload plus XOR checksum,
+// then data ACK/response. A NACK resets the protocol to the header state.
 // SPI states
 enum {
   SPI_STATE_HEADER,

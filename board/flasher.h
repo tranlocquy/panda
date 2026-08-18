@@ -130,6 +130,8 @@ void soft_flasher_start(void) {
 
   // enable comms
   usb_init();
+  // Reuse the optional Panda SPI transport in the soft flasher. Red Panda
+  // skips this block and remains accessible through USB.
   if (current_board->has_spi) {
     gpio_spi_init();
     spi_init();

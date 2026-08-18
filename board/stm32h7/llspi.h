@@ -1,3 +1,7 @@
+// H7 hardware layer for board/drivers/spi.h. DMA2 Stream 2 receives MOSI
+// (host -> Panda), Stream 3 transmits MISO (Panda -> host), and the SPI4
+// TX-complete interrupt advances the protocol. Called only when has_spi=true.
+
 // master -> panda DMA start
 // cppcheck-suppress constParameterPointer ; RX DMA writes through addr after return
 void llspi_mosi_dma(uint8_t *addr, int len) {

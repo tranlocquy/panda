@@ -115,7 +115,8 @@ class SpiDevice:
 
 class PandaSpiHandle(BaseHandle):
   """
-  A class that mimics a libusb1 handle for panda SPI communications.
+  Host side of the Panda firmware SPI protocol, exposed through a libusb-like
+  handle. Target firmware must opt in with has_spi=true; Red Panda sets it false.
   """
 
   PROTOCOL_VERSION = 2
@@ -283,6 +284,10 @@ class STBootloaderSPIHandle(BaseSTBootloaderHandle):
   """
     Implementation of the STM32 SPI bootloader protocol described in:
     https://www.st.com/resource/en/application_note/an4286-spi-protocol-used-in-the-stm32-bootloader-stmicroelectronics.pdf
+
+    This talks to the STM32 system-memory ROM, not the Panda runtime SPI
+    protocol. The firmware has_spi flag is not involved while the ROM is active;
+    physical wiring and boot-mode selection still determine availability.
 
     NOTE: the bootloader's state machine is fragile and immediately gets into a bad state when
           sending any junk, e.g. when using the panda SPI protocol.

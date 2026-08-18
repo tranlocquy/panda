@@ -9,6 +9,9 @@ BUILDER = "DEV"
 
 common_flags = []
 
+# RELEASE builds require an external signing certificate and trust only the
+# release public key at runtime. Development builds use the bundled debug key
+# and define ALLOW_DEBUG, so their bootstub accepts release- or debug-signed apps.
 if os.getenv("RELEASE"):
   BUILD_TYPE = "RELEASE"
   cert_fn = os.getenv("CERT")

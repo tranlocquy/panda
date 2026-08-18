@@ -2,7 +2,10 @@
 
 struct harness_t harness;
 
-// The ignition relay is only used for testing purposes
+// Both relay GPIOs are open-drain and active-low: writing 0 energizes a relay,
+// while writing 1 releases it. The ignition relay is only used for testing.
+// The USB-C harness can be inserted in either orientation, so the physical SBU
+// output assigned to the drive relay changes after orientation detection.
 void set_intercept_relay(bool intercept, bool ignition_relay) {
   bool drive_relay = intercept;
   if (harness.status == HARNESS_STATUS_NC) {
@@ -14,9 +17,12 @@ void set_intercept_relay(bool intercept, bool ignition_relay) {
     harness.relay_driven = true;
   }
 
-  // wait until we're not reading the analog voltages anymore
+  // Do not change relay state while the same SBU network is being sampled by
+  // the ADC for orientation detection.
   while (harness.sbu_adc_lock) {}
 
+  // Normal: SBU1 drives the ignition-test relay and SBU2 the intercept relay.
+  // Flipped (and NC): swap those logical roles to follow the reversed cable.
   if (harness.status == HARNESS_STATUS_NORMAL) {
     set_gpio_output(current_board->harness_config->GPIO_relay_SBU1, current_board->harness_config->pin_relay_SBU1, !ignition_relay);
     set_gpio_output(current_board->harness_config->GPIO_relay_SBU2, current_board->harness_config->pin_relay_SBU2, !drive_relay);
@@ -38,9 +44,11 @@ bool harness_check_ignition(void) {
 
   switch(harness.status){
     case HARNESS_STATUS_NORMAL:
+      // Ignition is active-low and appears on PANDA_SBU1 in normal orientation.
       ret = !get_gpio_input(current_board->harness_config->GPIO_SBU1, current_board->harness_config->pin_SBU1);
       break;
     case HARNESS_STATUS_FLIPPED:
+      // A flipped cable moves the active-low ignition input to PANDA_SBU2.
       ret = !get_gpio_input(current_board->harness_config->GPIO_SBU2, current_board->harness_config->pin_SBU2);
       break;
     default:
@@ -63,7 +71,9 @@ static uint8_t harness_detect_orientation(void) {
     harness.sbu2_voltage_mV = adc_get_mV(&current_board->harness_config->adc_signal_SBU2);
     uint16_t detection_threshold = current_board->avdd_mV / 2U;
 
-    // Detect connection and orientation
+    // With no harness both SBU voltages remain above AVDD/2. A connected harness
+    // pulls one side below the threshold; whichever Panda SBU reads lower
+    // identifies cable orientation and therefore which SBU carries ignition.
     if((harness.sbu1_voltage_mV < detection_threshold) || (harness.sbu2_voltage_mV < detection_threshold)){
       if (harness.sbu1_voltage_mV < harness.sbu2_voltage_mV) {
         // orientation flipped (PANDA_SBU1->HARNESS_SBU1(relay), PANDA_SBU2->HARNESS_SBU2(ign))
@@ -77,7 +87,8 @@ static uint8_t harness_detect_orientation(void) {
       ret = HARNESS_STATUS_NC;
     }
 
-    // Pins are not 5V tolerant in ADC mode
+    // Pins are not 5V tolerant in ADC mode. Return them to digital-input mode
+    // immediately after the short measurement window.
     set_gpio_mode(current_board->harness_config->GPIO_SBU1, current_board->harness_config->pin_SBU1, MODE_INPUT);
     set_gpio_mode(current_board->harness_config->GPIO_SBU2, current_board->harness_config->pin_SBU2, MODE_INPUT);
     harness.sbu_adc_lock = false;
@@ -92,7 +103,8 @@ void harness_tick(void) {
 }
 
 void harness_init(void) {
-  // init OBD_SBUx_RELAY
+  // Initialize OBD_SBUx_RELAY controls inactive. For open-drain outputs a 1
+  // releases the pin, so neither relay is energized during orientation detect.
   set_gpio_output_type(current_board->harness_config->GPIO_relay_SBU1, current_board->harness_config->pin_relay_SBU1, OUTPUT_TYPE_OPEN_DRAIN);
   set_gpio_output_type(current_board->harness_config->GPIO_relay_SBU2, current_board->harness_config->pin_relay_SBU2, OUTPUT_TYPE_OPEN_DRAIN);
   set_gpio_output(current_board->harness_config->GPIO_relay_SBU1, current_board->harness_config->pin_relay_SBU1, 1);

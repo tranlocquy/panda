@@ -141,10 +141,8 @@ static void modpow(const RSAPublicKey* key,
     }
 }
 
-// Expected PKCS1.5 signature padding bytes, for a keytool RSA signature.
-// Has the 0-length optional parameter encoded in the ASN1 (as opposed to the
-// other flavor which omits the optional parameter entirely). This code does not
-// accept signatures without the optional parameter.
+// This disabled table shows conventional PKCS#1 v1.5 SHA-1 encoding with an
+// ASN.1 DigestInfo. Panda's active on-disk format below deliberately differs.
 
 /*
 static const uint8_t sha_padding[RSANUMBYTES] = {
@@ -184,6 +182,8 @@ static const uint8_t sha_padding[RSANUMBYTES] = {
 };
 */
 
+// Active Panda signature block: 00 01 FF...FF 00 followed directly by the raw
+// 20-byte SHA-1 digest, matching board/crypto/sign.py (no ASN.1 DigestInfo).
 static const uint8_t sha_padding_1024[RSANUMBYTES] = {
     0x00, 0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
     0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
@@ -212,13 +212,9 @@ static const uint8_t sha_padding_1024[RSANUMBYTES] = {
     0x7c, 0xfb, 0xf1, 0x67
 };*/
 
-// Verify a 2048-bit RSA PKCS1.5 signature against an expected hash.
-// Both e=3 and e=65537 are supported.  hash_len may be
-// SHA_DIGEST_SIZE (== 20) to indicate a SHA-1 hash, or
-// SHA256_DIGEST_SIZE (== 32) to indicate a SHA-256 hash.  No other
-// values are supported.
-//
-// Returns 1 on successful verification, 0 on failure.
+// Verify Panda's 1024-bit RSA signature block against a 20-byte SHA-1 digest.
+// Exponents 3 and 65537 are supported. Returns 1 only when the complete decoded
+// 128-byte block matches the expected padding and digest; otherwise returns 0.
 int RSA_verify(const RSAPublicKey *key,
                const uint8_t *signature,
                const int len,

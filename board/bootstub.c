@@ -1,4 +1,5 @@
-#define VERS_TAG 0x53524556
+#define VERS_TAG 0x53524556  // little-endian ASCII "VERS"
+// Keep this compatible with VERSION in board/crypto/sign.py.
 #define MIN_VERSION 2
 
 // ********************* Includes *********************
@@ -27,7 +28,8 @@ void fail(void) {
   soft_flasher_start();
 }
 
-// know where to sig check
+// The linker places the application at _app_start (0x08020000 on H7). Its first
+// word contains the signed-region length; the RSA signature follows that region.
 extern void *_app_start[];
 
 int main(void) {
@@ -47,39 +49,45 @@ int main(void) {
     soft_flasher_start();
   }
 
-  // validate length
+  // The Panda bootstub, not the STM32 ROM DFU code, enforces this image format
+  // and signature policy before transferring control to the application.
+  // Validate the untrusted length before using it to locate the version/signature.
   int len = (int)_app_start[0];
   if ((len < 8) || (len > (0x1000000 - 0x4000 - 4 - RSANUMBYTES))) goto fail;
 
-  // compute SHA hash
+  // len includes the leading length word and authenticated VERS/version trailer,
+  // but excludes the 128-byte signature. Skip word 0 because it stores len.
   uint8_t digest[SHA_DIGEST_SIZE];
   SHA_hash(&_app_start[1], len-4, digest);
 
-  // verify version, last bytes in the signed area
+  // The version trailer is inside the hashed region and is authenticated once
+  // one of the RSA checks below succeeds.
   uint32_t vers[2] = {0};
   memcpy(&vers, ((void*)&_app_start[0]) + len - sizeof(vers), sizeof(vers));
   if (vers[0] != VERS_TAG || vers[1] < MIN_VERSION) {
     goto fail;
   }
 
-  // verify RSA signature
+  // Production bootstubs accept applications signed by comma's release key.
   if (RSA_verify(&release_rsa_key, ((void*)&_app_start[0]) + len, RSANUMBYTES, digest, SHA_DIGEST_SIZE)) {
     goto good;
   }
 
-  // allow debug if built from source
+  // Non-RELEASE source builds define ALLOW_DEBUG and additionally trust the
+  // repository debug key, allowing locally built debug-signed applications.
 #ifdef ALLOW_DEBUG
   if (RSA_verify(&debug_rsa_key, ((void*)&_app_start[0]) + len, RSANUMBYTES, digest, SHA_DIGEST_SIZE)) {
     goto good;
   }
 #endif
 
-// here is a failure
+// Invalid images stay in the soft flasher rather than being executed. Red Panda
+// exposes this flasher over USB; boards with has_spi=true also expose SPI.
 fail:
   fail();
   return 0;
 good:
-  // jump to flash
+  // The second vector-table word is the application's reset-handler address.
   ((void(*)(void)) _app_start[1])();
   return 0;
 }

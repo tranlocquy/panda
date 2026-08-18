@@ -36,6 +36,10 @@ if __name__ == "__main__":
 
   with open(sys.argv[2], "wb") as f:
     if os.getenv("SETLEN") is not None:
+      # Application image format:
+      # [signed-region length][app from reset-handler vector][VERS][version]
+      # [128-byte RSA signature]. The SHA-1 covers the signed region except for
+      # its leading length word and includes the eight-byte version trailer.
       # add the version at the end
       dat += b"VERS" + struct.pack("I", VERSION)
       # add the length at the beginning
